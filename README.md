@@ -1,8 +1,48 @@
-# Potato Engine — human-approved AI development
+# Potato Engine — let an AI write code, keep the human in charge of what runs
 
-Potato Engine is the execution and approval layer of Potato Labs, a personal self-hosted software laboratory. Its aim is to let a human and an AI coding assistant collaborate through version control without giving the assistant unrestricted server access.
+[![tests](https://github.com/Potato-labs-creator/potato-engine/actions/workflows/tests.yml/badge.svg)](https://github.com/Potato-labs-creator/potato-engine/actions/workflows/tests.yml)
+![license](https://img.shields.io/badge/license-Apache%202.0-blue)
+![python](https://img.shields.io/badge/python-3.11%2B-blue)
+![dependencies](https://img.shields.io/badge/dependencies-none-brightgreen)
 
-**Development preview, not a production-ready release.** This edition currently stages a real local Git revision, validates the selected archive, and records an exact-content approval or refusal. R2 also publishes the approved files into a local transactional release registry, activates the revision and produces a verification receipt. R3 adds a loopback-only browser console and a durable local operation journal shared with the CLI. R1–R3 do not run candidate code. R4 adds an experimental one-shot Python execution adapter, not yet qualified with the real sandbox; it does not deploy a Linux service. The original private system has additional deployment, operator authentication, recovery, observability and roadmap capabilities that are being adapted. External adoption has not yet been established.
+AI coding assistants are fast, but giving one shell access to your server is a bad idea. Potato Engine is the layer in between: the assistant commits to Git, Engine fingerprints that exact commit, a human approves that fingerprint, and only those approved bytes are activated, optionally run in a sandbox, and recorded with a receipt.
+
+It comes from Potato Labs, a self-hosted lab run from a phone with an AI assistant since October 2026. This repository is the portable, tested edition of its approval core, plus small example layers. Standard library only, no service to install.
+
+```text
+$ python3 walkthrough.py --yes
+[1 Git] The repository is the source of truth. The AI assistant writes a commit, nothing more.
+[2 Staging] Engine reads that exact commit, checks the archive and fingerprints it (SHA-256).
+[3 Guard] Staging authorizes nothing. Trying to activate before a human decision is refused:
+    refused: APPROVAL_REQUIRED_OR_MISMATCH
+[3 Guard] An approval is bound to the exact bytes. A decision quoting another fingerprint is refused:
+    refused: REQUEST_NOT_PENDING_OR_MISMATCH
+[4 Human decision] The operator reviews commit and fingerprint, then decides: approve.
+[5 Release] Only the approved bytes are activated. A receipt records what was installed.
+    verify: verified
+[1 Git] The assistant proposes a second version.
+[4 Human decision] New commit, new fingerprint, new decision: reject.
+    A refusal is final. The active version does not change.
+[7 Journal] Every step, including refusals, is in the operation journal:
+    stage    ok      STAGED
+    apply    failed  APPROVAL_REQUIRED_OR_MISMATCH
+    approve  failed  REQUEST_NOT_PENDING_OR_MISMATCH
+    approve  ok      DECISION_RECORDED
+    apply    ok      ACTIVATED
+    verify   ok      VERIFIED
+    stage    ok      STAGED
+    reject   ok      DECISION_RECORDED
+```
+
+**What it guarantees**
+
+- Staging authorizes nothing; activation without a human decision is refused.
+- An approval names one SHA-256 fingerprint. Change one byte afterwards and everything is refused.
+- A refusal is final; replays and stale activations are refused.
+- Every step, including refusals, is recorded in a durable local journal; activations produce receipts.
+- Optional execution runs one approved entrypoint under Bubblewrap with seccomp and resource limits (qualified on Ubuntu 24.04, see below).
+
+**Status: v0.1.0, development preview.** Single operator, local only, no production authentication. External adoption has not been established yet: feedback and issues are welcome. See [CHANGELOG](CHANGELOG.md), [CONTRIBUTING](CONTRIBUTING.md) and [SECURITY](SECURITY.md).
 
 ## Start here
 
@@ -56,7 +96,7 @@ Open the exact loopback URL printed in your terminal, using the username `operat
 
 This is a local demonstration only. Do not bind or expose it to other hosts, forward its port or put it behind a reverse proxy. The browser does not show source code; review the exact commit separately in Git. It uses a single ephemeral operator credential, strict Host/Origin and CSRF checks, bounded POST bodies, escaped HTML and restrictive content security headers. There is no TLS, multi-user authorization or production authentication. Only the latest 100 requests, active projects and events are displayed; the database retains the journal without a retention policy.
 
-## Experimental isolated execution (R4, qualification pending)
+## Experimental isolated execution (R4, qualified on Ubuntu 24.04)
 
 The separate `run_approved.py` CLI accepts only the exact request ID, revision and archive SHA-256 of an approved and active release. It reserves a one-shot execution transactionally, runs only `app/main.py` using a fixed Bubblewrap policy and stores an execution receipt and journal events. A claim is not a success; an interrupted claim must not be replayed automatically. The active pointer is checked when claiming, and the execution uses the exact verified byte snapshot even if a newer release is activated later. Output is represented by length and SHA-256, not raw text. A nonzero exit, timeout or setup failure is not a verified application.
 
